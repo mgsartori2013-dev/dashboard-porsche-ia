@@ -225,9 +225,9 @@ function bar(id, labels, values, fmt, horizontal = true) {
         tooltip: {callbacks: {label: c => fmt(c.raw)}}},
       scales: {
         x: {grid: {color: horizontal ? css("--grid") : "transparent"}, border: {display: false},
-            ticks: {color: css("--text-secondary"), callback: horizontal ? (v => fmt(v)) : undefined}},
+            ticks: Object.assign({color: css("--text-secondary")}, horizontal ? {callback: v => fmt(v)} : {})},
         y: {grid: {color: horizontal ? "transparent" : css("--grid")}, border: {display: false},
-            ticks: {color: css("--text-secondary"), callback: horizontal ? undefined : (v => fmt(v))}}
+            ticks: Object.assign({color: css("--text-secondary")}, horizontal ? {} : {callback: v => fmt(v)})}
       }
     }
   };
