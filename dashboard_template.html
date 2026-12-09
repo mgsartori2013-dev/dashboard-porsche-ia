@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard de Vendas Porsche – Marcos Sartori</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  .viz-root {
+    color-scheme: light;
+    --surface-0: #f5f5f4;
+    --surface-1: #ffffff;
+    --border: #e4e4e2;
+    --text-primary: #191919;
+    --text-secondary: #666666;
+    --grid: #ececea;
+    --series-1: #257de0;
+    --accent: #191919;
+  }
+  @media (prefers-color-scheme: dark) {
+    .viz-root {
+      color-scheme: dark;
+      --surface-0: #111111;
+      --surface-1: #191919;
+      --border: #2c2c2c;
+      --text-primary: #efefef;
+      --text-secondary: #9c9c9c;
+      --grid: #2a2a2a;
+      --series-1: #338ced;
+      --accent: #efefef;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .viz-root { background: var(--surface-0); color: var(--text-primary); min-height: 100vh; padding: 24px; }
+  .wrap { max-width: 1200px; margin: 0 auto; }
+  header h1 { margin: 0 0 4px; font-size: 26px; letter-spacing: -0.01em; }
+  header p { margin: 0; color: var(--text-secondary); font-size: 14px; line-height: 1.5; }
+  .filters { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0; align-items: end; }
+  .filters label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-secondary); }
+  .filters select, .filters button {
+    font: inherit; font-size: 14px; padding: 7px 10px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); min-width: 150px;
+  }
+  .filters button { cursor: pointer; min-width: auto; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .kpi { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .kpi .lbl { font-size: 12px; color: var(--text-secondary); }
+  .kpi .val { font-size: 26px; font-weight: 650; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .kpi .sub { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; }
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+  .card h2 { font-size: 15px; margin: 0 0 2px; }
+  .card .q { font-size: 12px; color: var(--text-secondary); margin: 0 0 10px; }
+  .card .ans { font-size: 13px; margin: 10px 0 0; line-height: 1.45; }
+  .chart { position: relative; height: 260px; }
+  .chart.tall { height: 340px; }
+  .note { font-size: 12px; color: var(--text-secondary); margin-top: 8px; }
+  details { margin-top: 16px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; }
+  summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 10px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { color: var(--text-secondary); font-weight: 600; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .tablewrap { overflow-x: auto; max-height: 420px; overflow-y: auto; }
+  footer { margin-top: 20px; font-size: 12px; color: var(--text-secondary); }
+  footer a { color: inherit; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="wrap">
+  <header>
+    <h1>Dashboard de Vendas Porsche</h1>
+    <p>100 vendas nos EUA, limpas por um agente de IA a partir de uma planilha bruta. Valores em dólares (USD).
+       Projeto do desafio "Criando uma Dashboard da Porsche com Agentes de IA" – Aceleração Santander / DIO.</p>
+  </header>
+
+  <div class="filters" role="group" aria-label="Filtros">
+    <label>Família do modelo <select id="f-family"></select></label>
+    <label>Ano do modelo <select id="f-year"></select></label>
+    <label>Estado <select id="f-state"></select></label>
+    <label>Forma de pagamento <select id="f-payment"></select></label>
+    <label>Status da entrega <select id="f-status"></select></label>
+    <button id="f-reset" type="button">Limpar filtros</button>
+  </div>
+
+  <section class="kpis" aria-label="Indicadores">
+    <div class="kpi"><div class="lbl">Vendas</div><div class="val" id="k-count">–</div><div class="sub" id="k-count-sub"></div></div>
+    <div class="kpi"><div class="lbl">Receita total</div><div class="val" id="k-revenue">–</div></div>
+    <div class="kpi"><div class="lbl">Ticket médio</div><div class="val" id="k-avg">–</div></div>
+    <div class="kpi"><div class="lbl">Entregues</div><div class="val" id="k-delivered">–</div><div class="sub" id="k-delivered-sub"></div></div>
+  </section>
+
+  <section class="grid">
+    <div class="card">
+      <h2>Receita por família de modelo</h2>
+      <p class="q">Pergunta 1: qual linha da Porsche traz mais dinheiro?</p>
+      <div class="chart"><canvas id="c-family"></canvas></div>
+      <p class="ans" id="a-family"></p>
+    </div>
+    <div class="card">
+      <h2>Ticket médio por família de modelo</h2>
+      <p class="q">Pergunta 2: qual linha vende o carro mais caro, em média?</p>
+      <div class="chart"><canvas id="c-ticket"></canvas></div>
+      <p class="ans" id="a-ticket"></p>
+    </div>
+    <div class="card">
+      <h2>Os 10 modelos com maior receita</h2>
+      <p class="q">Pergunta 3: quais versões específicas mais faturam?</p>
+      <div class="chart tall"><canvas id="c-models"></canvas></div>
+      <p class="ans" id="a-models"></p>
+    </div>
+    <div class="card">
+      <h2>Vendas por estado (10 maiores)</h2>
+      <p class="q">Pergunta 4: onde estão os clientes?</p>
+      <div class="chart tall"><canvas id="c-states"></canvas></div>
+      <p class="ans" id="a-states"></p>
+    </div>
+    <div class="card">
+      <h2>Vendas por forma de pagamento</h2>
+      <p class="q">Pergunta 5: como os clientes pagam?</p>
+      <div class="chart"><canvas id="c-payment"></canvas></div>
+      <p class="ans" id="a-payment"></p>
+    </div>
+    <div class="card">
+      <h2>Vendas por status da entrega</h2>
+      <p class="q">Pergunta 6: quantos carros ainda não chegaram ao cliente?</p>
+      <div class="chart"><canvas id="c-status"></canvas></div>
+      <p class="ans" id="a-status"></p>
+    </div>
+    <div class="card" style="grid-column: 1 / -1">
+      <h2>Receita por trimestre (vendas com data válida)</h2>
+      <p class="q">Pergunta 7: como as vendas se distribuem no tempo?</p>
+      <div class="chart"><canvas id="c-time"></canvas></div>
+      <p class="note" id="n-time"></p>
+    </div>
+  </section>
+
+  <details>
+    <summary>Ver a tabela de dados limpos</summary>
+    <div class="tablewrap"><table id="t-data"></table></div>
+  </details>
+
+  <footer>
+    Dados: planilha "Planilha base Porsche" do desafio DIO (dados fictícios). Limpeza: script <code>sanitize_porsche.py</code>
+    seguindo as regras de <code>schema.md</code>. Elaborado por Marcos Giovani Sartori com apoio de IA.
+  </footer>
+</div>
+</div>
+
+<script>
+const DATA = __DATA__;
+
+const PAY_PT = {
+  "Wire Transfer": "Transferência bancária (wire)", "Bank Transfer": "Transferência bancária",
+  "Credit Card": "Cartão de crédito", "Debit Card": "Cartão de débito", "Financing": "Financiamento",
+  "Lease": "Leasing", "Cash": "Dinheiro", "ACH Payment": "Pagamento ACH", "Crypto Payment": "Criptomoeda"
+};
+const STATUS_PT = {
+  "Delivered": "Entregue", "Pending": "Pendente", "In Transit": "Em trânsito", "Cancelled": "Cancelado",
+  "Awaiting Delivery": "Aguardando entrega", "Awaiting Pickup": "Aguardando retirada",
+  "Pending Approval": "Aguardando aprovação", "Pending Review": "Em análise",
+  "Awaiting Review": "Aguardando revisão", "Shipped": "Enviado"
+};
+const pay = v => PAY_PT[v] || v;
+const stat = v => STATUS_PT[v] || v;
+
+const usd = n => "US$ " + Math.round(n).toLocaleString("pt-BR");
+const usdK = n => n >= 1e6 ? "US$ " + (n / 1e6).toLocaleString("pt-BR", {maximumFractionDigits: 2}) + " mi"
+                           : "US$ " + Math.round(n / 1000).toLocaleString("pt-BR") + " mil";
+const pct = (a, b) => b ? Math.round(a / b * 100) + "%" : "–";
+
+const css = n => getComputedStyle(document.querySelector(".viz-root")).getPropertyValue(n).trim();
+
+// ---- Filtros ----
+const FILTERS = [
+  ["f-family", "family", v => v],
+  ["f-year", "year", v => v],
+  ["f-state", "state", v => v],
+  ["f-payment", "payment", pay],
+  ["f-status", "status", stat],
+];
+for (const [id, field, label] of FILTERS) {
+  const sel = document.getElementById(id);
+  const vals = [...new Set(DATA.map(d => d[field]))].filter(v => v && v !== "INVALID")
+    .sort((a, b) => String(label(a)).localeCompare(String(label(b)), "pt-BR"));
+  sel.innerHTML = `<option value="">Todos</option>` + vals.map(v => `<option value="${v}">${label(v)}</option>`).join("");
+  sel.addEventListener("change", render);
+}
+document.getElementById("f-reset").addEventListener("click", () => {
+  FILTERS.forEach(([id]) => document.getElementById(id).value = "");
+  render();
+});
+const current = () => DATA.filter(d => FILTERS.every(([id, field]) => {
+  const v = document.getElementById(id).value;
+  return !v || String(d[field]) === v;
+}));
+
+// ---- Agregação ----
+function groupBy(rows, field, measure) {
+  const m = new Map();
+  for (const r of rows) {
+    const k = r[field];
+    const cur = m.get(k) || {count: 0, revenue: 0};
+    cur.count += 1; cur.revenue += r.price || 0;
+    m.set(k, cur);
+  }
+  return [...m.entries()].map(([k, v]) => ({key: k, ...v, avg: v.revenue / v.count}))
+    .sort((a, b) => b[measure] - a[measure]);
+}
+
+// ---- Gráficos ----
+Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+const charts = {};
+function bar(id, labels, values, fmt, horizontal = true) {
+  const color = css("--series-1");
+  const cfg = {
+    type: "bar",
+    data: {labels, datasets: [{data: values, backgroundColor: color, borderRadius: 4,
+      borderSkipped: "start", maxBarThickness: 28, categoryPercentage: 0.8, barPercentage: 0.9}]},
+    options: {
+      indexAxis: horizontal ? "y" : "x", maintainAspectRatio: false, animation: {duration: 250},
+      plugins: {legend: {display: false},
+        tooltip: {callbacks: {label: c => fmt(c.raw)}}},
+      scales: {
+        x: {grid: {color: horizontal ? css("--grid") : "transparent"}, border: {display: false},
+            ticks: {color: css("--text-secondary"), callback: horizontal ? (v => fmt(v)) : undefined}},
+        y: {grid: {color: horizontal ? "transparent" : css("--grid")}, border: {display: false},
+            ticks: {color: css("--text-secondary"), callback: horizontal ? undefined : (v => fmt(v))}}
+      }
+    }
+  };
+  if (charts[id]) { charts[id].data = cfg.data; charts[id].update(); return; }
+  charts[id] = new Chart(document.getElementById(id), cfg);
+}
+
+function render() {
+  const rows = current();
+  const n = rows.length;
+  const revenue = rows.reduce((s, r) => s + (r.price || 0), 0);
+  const delivered = rows.filter(r => r.status === "Delivered").length;
+
+  document.getElementById("k-count").textContent = n;
+  document.getElementById("k-count-sub").textContent = n === DATA.length ? "todas as vendas" : `de ${DATA.length} vendas`;
+  document.getElementById("k-revenue").textContent = usdK(revenue);
+  document.getElementById("k-avg").textContent = n ? usd(revenue / n) : "–";
+  document.getElementById("k-delivered").textContent = pct(delivered, n);
+  document.getElementById("k-delivered-sub").textContent = `${delivered} de ${n} vendas`;
+
+  const fam = groupBy(rows, "family", "revenue");
+  bar("c-family", fam.map(d => d.key), fam.map(d => d.revenue), usdK);
+  document.getElementById("a-family").textContent = fam.length
+    ? `Resposta: a linha ${fam[0].key} lidera, com ${usdK(fam[0].revenue)} (${pct(fam[0].revenue, revenue)} da receita) em ${fam[0].count} vendas.` : "";
+
+  const tk = groupBy(rows, "family", "avg");
+  bar("c-ticket", tk.map(d => d.key), tk.map(d => d.avg), usd);
+  document.getElementById("a-ticket").textContent = tk.length
+    ? `Resposta: o ${tk[0].key} tem o maior ticket médio (${usd(tk[0].avg)}); o ${tk[tk.length - 1].key} tem o menor (${usd(tk[tk.length - 1].avg)}).` : "";
+
+  const md = groupBy(rows, "model", "revenue").slice(0, 10);
+  bar("c-models", md.map(d => d.key), md.map(d => d.revenue), usdK);
+  document.getElementById("a-models").textContent = md.length
+    ? `Resposta: o ${md[0].key} é o modelo que mais faturou (${usdK(md[0].revenue)} em ${md[0].count} venda${md[0].count > 1 ? "s" : ""}).` : "";
+
+  const st = groupBy(rows.filter(r => r.state !== "INVALID"), "state", "count").slice(0, 10);
+  bar("c-states", st.map(d => d.key), st.map(d => d.count), v => v + " vendas");
+  document.getElementById("a-states").textContent = st.length
+    ? `Resposta: ${st[0].key} lidera com ${st[0].count} vendas${st[1] ? `, seguido de ${st[1].key} (${st[1].count})` : ""}.` : "";
+
+  const py = groupBy(rows, "payment", "count");
+  bar("c-payment", py.map(d => pay(d.key)), py.map(d => d.count), v => v + " vendas");
+  document.getElementById("a-payment").textContent = py.length
+    ? `Resposta: ${pay(py[0].key)} é a forma mais usada (${py[0].count} vendas, ${pct(py[0].count, n)}).` : "";
+
+  const ss = groupBy(rows, "status", "count");
+  bar("c-status", ss.map(d => stat(d.key)), ss.map(d => d.count), v => v + " vendas");
+  const open = rows.filter(r => r.status !== "Delivered" && r.status !== "Cancelled").length;
+  document.getElementById("a-status").textContent = n
+    ? `Resposta: ${open} vendas (${pct(open, n)}) ainda estão em andamento, sem contar as ${rows.filter(r => r.status === "Cancelled").length} canceladas.` : "";
+
+  const dated = rows.filter(r => r.date !== "INVALID");
+  const q = new Map();
+  for (const r of dated) {
+    const [y, m] = r.date.split("-").map(Number);
+    const k = `${y} T${Math.ceil(m / 3)}`;
+    q.set(k, (q.get(k) || 0) + (r.price || 0));
+  }
+  const qs = [...q.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  bar("c-time", qs.map(d => d[0]), qs.map(d => d[1]), usdK, false);
+  document.getElementById("n-time").textContent =
+    `${n - dated.length} das ${n} vendas filtradas têm data de calendário inválida na planilha original (ex.: 30 de fevereiro) e ficam fora deste gráfico, mas entram nos demais.`;
+
+  const t = document.getElementById("t-data");
+  t.innerHTML = `<thead><tr><th>ID</th><th>Data</th><th>Modelo</th><th>Ano</th><th class="num">Preço</th>
+    <th class="num">Milhas</th><th>Pagamento</th><th>Cidade</th><th>UF</th><th>Vendedor</th><th>Status</th></tr></thead><tbody>` +
+    rows.map(r => `<tr><td>${r.id}</td><td>${r.date === "INVALID" ? "inválida" : r.date}</td><td>${r.model}</td><td>${r.year}</td>
+      <td class="num">${r.price ? usd(r.price) : "–"}</td><td class="num">${r.miles?.toLocaleString("pt-BR") ?? "–"}</td>
+      <td>${pay(r.payment)}</td><td>${r.city}</td><td>${r.state}</td><td>${r.seller}</td><td>${stat(r.status)}</td></tr>`).join("") +
+    `</tbody>`;
+}
+render();
+</script>
+</body>
+</html>
